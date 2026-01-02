@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Starlight Epistemic Engine v5.2 - Modal Playground</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Lucide Icons (Standalone) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body { background-color: #020617; color: #e2e8f0; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        .grid-lines { background-image: radial-gradient(#334155 1px, transparent 1px); background-size: 20px 20px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback } = React;
+
+        // --- ICONS ---
+        // Helper to render icons reliably without external dependencies if needed, 
+        // though Lucide script is included. We use paths for robustness in single-file.
+        const IconBase = ({ name, size = 16, className = "", ...props }) => {
+             const icons = {
+                 GitBranch: <><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></>,
+                 Activity: <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>,
+                 Network: <><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></>,
+                 RotateCcw: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 12"/><path d="M3 5v7h7"/></>,
+                 Microscope: <><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></>,
+                 GitMerge: <><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></>,
+                 Check: <polyline points="20 6 9 17 4 12"/>,
+                 X: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+                 Beaker: <><path d="M4.5 3h15"/><path d="M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><path d="M6 14h12"/></>,
+                 Scale: <><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></>,
+                 ArrowRightLeft: <><path d="m16 7 4-4-4-4"/><path d="M20 3H4"/><path d="m8 17-4 4 4 4"/><path d="M4 21h16"/></>,
+                 History: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 12"/><path d="M3 5v7h7"/></>,
+                 Split: <><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3"/><path d="m15 9 6-6"/></>,
+                 Combine: <><rect width="8" height="8" x="2" y="2" rx="2"/><path d="M14 2c1.1 0 2 .9 2 2v4c0 1.1-.9 2-2 2"/><path d="M20 2c1.1 0 2 .9 2 2v4c0 1.1-.9 2-2 2"/><path d="M10 18h12"/></>,
+                 Sigma: <path d="M18 7c0-1.1-.9-2-2-2H4l8 7-8 7h12c1.1 0 2-.9 2-2"/>,
+                 Play: <polygon points="5 3 19 12 5 21 5 3"/>
+             };
+             
+             return (
+                 <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} {...props}>
+                    {icons[name] || <circle cx="12" cy="12" r="10"/>}
+                 </svg>
+             );
+        };
+
+        // --- 1. CORE MANIFOLD GENERATION ---
+
+        const createNode = (id, value, time) => ({
+            id, value, time, 
+            parents: [], children: []
+        });
+
+        // Canonical Two-Slit (Diamond DAG)
+        const generateTwoSlitUniverse = () => {
+            const nodes = new Map();
+            const addNode = (n) => nodes.set(n.id, n);
+            const link = (pId, cId) => {
+                const p = nodes.get(pId);
+                const c = nodes.get(cId);
+                if(p && c) { 
+                    if (!p.children.includes(cId)) p.children.push(cId); 
+                    if (!c.parents.includes(pId)) c.parents.push(pId); 
+                }
+            };
+
+            const root = createNode('root', 0, 0); addNode(root);
+            const left = createNode('left', 1, 1); addNode(left);
+            const right = createNode('right', -1, 1); addNode(right);
+            const merge = createNode('merge', 0, 2); addNode(merge);
+            const screenA = createNode('screenA', 1, 3); addNode(screenA);
+            const screenB = createNode('screenB', -1, 3); addNode(screenB);
+
+            link('root', 'left');
+            link('root', 'right');
+            link('left', 'merge');
+            link('right', 'merge');
+            link('merge', 'screenA');
+            link('merge', 'screenB');
+
+            return { nodes, type: 'canonical' };
+        };
+
+        // Random Reconvergent DAG
+        const generateRandomUniverse = (depth, rules) => {
+            const nodes = new Map();
+            const root = createNode('root', 0, 0);
+            nodes.set(root.id, root);
+            let currentLayer = [root];
+
+            for (let t = 0; t < depth; t++) {
+                const nextLayer = [];
+                const valuesAtNextTime = new Map(); 
+
+                for (const node of currentLayer) {
+                    const branches = Math.random() < 0.3 ? 1 : rules.branchingFactor;
+                    for (let i = 0; i < branches; i++) {
+                        const delta = (Math.random() > 0.5 ? 1 : -1) * (Math.floor(Math.random() * 2) + 1);
+                        const newValue = node.value + delta;
+                        if (Math.abs(newValue) > t + 3) continue; 
+
+                        let nextNode;
+                        const existing = valuesAtNextTime.get(newValue);
+                        
+                        // Reconvergance logic (DAG generation)
+                        if (existing && Math.random() < rules.convergenceFactor) {
+                            nextNode = existing;
+                            if (!nextNode.parents.includes(node.id)) {
+                                nextNode.parents.push(node.id);
+                                node.children.push(nextNode.id);
+                            }
+                        } else {
+                            nextNode = createNode(`ev-${t+1}-${Math.random().toString(36).substr(2,4)}`, newValue, t+1);
+                            nextNode.parents.push(node.id); 
+                            node.children.push(nextNode.id);
+                            nodes.set(nextNode.id, nextNode);
+                            nextLayer.push(nextNode);
+                            valuesAtNextTime.set(newValue, nextNode);
+                        }
+                    }
+                }
+                if (nextLayer.length === 0) break; 
+                currentLayer = Array.from(new Set(nextLayer));
+            }
+            return { nodes, type: 'random' };
+        };
+
+        // --- 2. QTF LOGIC KERNEL ---
+
+        // 2.1 History Extraction (Full Paths)
+        const getHistoriesForNode = (node, nodes) => {
+            if (!node) return [];
+            
+            // DFS Backward for Pasts
+            const getPastPaths = (n) => {
+                if (n.parents.length === 0) return [[n]];
+                const paths = [];
+                for (const pid of n.parents) {
+                    const parent = nodes.get(pid);
+                    if (parent) getPastPaths(parent).forEach(path => paths.push([...path, n]));
+                }
+                return paths;
+            };
+
+            // DFS Forward for Futures
+            const getFuturePaths = (n) => {
+                if (n.children.length === 0) return [[n]];
+                const paths = [];
+                for (const cid of n.children) {
+                    const child = nodes.get(cid);
+                    if (child) getFuturePaths(child).forEach(path => paths.push([n, ...path.slice(1)]));
+                }
+                return paths;
+            };
+
+            const pasts = getPastPaths(node);
+            const futures = getFuturePaths(node);
+            const histories = [];
+            
+            pasts.forEach(p => futures.forEach(f => {
+                // Combine, avoiding duplicate current node
+                histories.push([...p, ...f.slice(1)]);
+            }));
+            
+            // Unify IDs for tracking
+            histories.forEach((h, i) => h.id = `h-${node.id}-${i}`);
+            return histories;
+        };
+
+        // 2.2 Selection Function f_p(ω) - Nearest Future Node satisfying p
+        const selectFunction = (startNode, p, nodes) => {
+            const queue = [{ node: startNode, dist: 0 }];
+            const visited = new Set([startNode.id]);
+            while (queue.length > 0) {
+                const { node, dist } = queue.shift();
+                if (dist >= 0 && p.evaluate(node)) return node; 
+                if (dist > 8) continue; // Horizon
+                for (const cid of node.children) {
+                    if (!visited.has(cid)) {
+                        visited.add(cid);
+                        queue.push({ node: nodes.get(cid), dist: dist + 1 });
+                    }
+                }
+            }
+            return null;
+        };
+
+        // 2.3 Order p >> q (Exhaustive Verification)
+        const computeGlobalOrderExhaustive = (p, q, nodes) => {
+            const allNodes = Array.from(nodes.values());
+            let verifiedCount = 0;
+            let failureNode = null;
+
+            const holds = allNodes.every(n => {
+                const np = selectFunction(n, p, nodes);
+                if (!np) {
+                    verifiedCount++;
+                    return true; // Vacuously true
+                }
+                const nqp = selectFunction(np, q, nodes);
+                const match = nqp && nqp.id === np.id;
+                if (match) verifiedCount++;
+                else failureNode = np;
+                return match;
+            });
+
+            return { holds, verifiedCount, total: allNodes.length, failureNode };
+        };
+
+        // 2.4 Accessibility Relation R (Non-Transitive Overlap)
+        // Definition: Two histories are accessible iff they share at least 2 nodes
+        const checkAccessibilityNonTransitive = (h1, h2) => {
+            const set1 = new Set(h1.map(n => n.id));
+            let overlapCount = 0;
+            for (const n of h2) {
+                if (set1.has(n.id)) overlapCount++;
+            }
+            return overlapCount >= 2; 
+        };
+
+        // 2.5 Modal & Probability Helpers
+        const getModalValues = (p, node, nodes) => {
+            if (!node) return { box: false, dia: false };
+            if (node.children.length === 0) {
+                const val = p.evaluate(node);
+                return { box: val, dia: val };
+            }
+            const futureVals = node.children.map(cid => p.evaluate(nodes.get(cid)));
+            return {
+                box: futureVals.every(v => v),
+                dia: futureVals.some(v => v)
+            };
+        };
+
+        // --- 3. ALGEBRAIC CONSTRUCTS (LATTICE) ---
+
+        const getPropNodeSet = (p, nodes) => {
+            return Array.from(nodes.values()).filter(n => p.evaluate(n));
+        };
+
+        const areDisjoint = (setA, setB) => {
+            const idsA = new Set(setA.map(n => n.id));
+            return !setB.some(n => idsA.has(n.id));
+        };
+
+        const computeDerivedOrthocomplement = (p, allProps, nodes) => {
+            const pNodes = getPropNodeSet(p, nodes);
+            const incompatibleProps = allProps.filter(q => {
+                const qNodes = getPropNodeSet(q, nodes);
+                return areDisjoint(pNodes, qNodes) && qNodes.length > 0;
+            });
+
+            const orthoNodes = new Set();
+            incompatibleProps.forEach(q => {
+                const qn = getPropNodeSet(q, nodes);
+                qn.forEach(n => orthoNodes.add(n.id));
+            });
+
+            return {
+                id: `perp(${p.id})`,
+                label: `(${p.label})⊥`,
+                nodeIds: orthoNodes, 
+                evaluate: (n) => orthoNodes.has(n.id),
+                components: incompatibleProps
+            };
+        };
+
+        // --- 4. COMPONENTS ---
+
+        const Panel = ({ title, iconName, children, className="" }) => (
+            <div className={`bg-slate-900 border border-slate-700 rounded-lg overflow-hidden flex flex-col ${className}`}>
+                <div className="bg-slate-950 px-3 py-2 border-b border-slate-800 flex items-center gap-2">
+                    <IconBase name={iconName} size={14} className="text-slate-400" />
+                    <span className="text-xs font-bold text-slate-300 uppercase font-mono">{title}</span>
+                </div>
+                <div className="p-3 text-xs font-mono text-slate-400 overflow-auto flex-1">
+                    {children}
+                </div>
+            </div>
+        );
+
+        const AccessibilityMatrix = ({ activeNode, nodes }) => {
+            const histories = useMemo(() => {
+                const h = getHistoriesForNode(activeNode, nodes);
+                return h.slice(0, 8); 
+            }, [activeNode, nodes]);
+
+            if (histories.length < 3) return <div className="text-slate-500 italic">Need complex branching for R-analysis (Run Random Manifold)</div>;
+
+            const matrix = histories.map(h1 => 
+                histories.map(h2 => checkAccessibilityNonTransitive(h1, h2))
+            );
+
+            let trio = null;
+            for(let i=0; i<histories.length; i++) {
+                for(let j=0; j<histories.length; j++) {
+                    for(let k=0; k<histories.length; k++) {
+                        if(matrix[i][j] && matrix[j][k] && !matrix[i][k]) {
+                            trio = [i, j, k];
+                            break;
+                        }
+                    }
+                    if(trio) break;
+                }
+                if(trio) break;
+            }
+
+            return (
+                <div className="space-y-4">
+                    <div className="flex gap-4">
+                        <div className="overflow-x-auto">
+                            <table className="border-collapse text-[10px]">
+                                <thead>
+                                    <tr>
+                                        <th className="p-1">R</th>
+                                        {histories.map((h, i) => <th key={i} className="p-1 text-slate-500">h{i}</th>)}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {histories.map((h1, i) => (
+                                        <tr key={i} className="border-t border-slate-800">
+                                            <td className="p-1 text-slate-500 font-bold">h{i}</td>
+                                            {histories.map((h2, j) => {
+                                                const acc = matrix[i][j];
+                                                return (
+                                                    <td key={j} className={`p-1 text-center border-l border-slate-800 ${acc ? "bg-emerald-900/20 text-emerald-500" : "bg-slate-900/50 text-slate-700"}`}>
+                                                        {acc ? "1" : "0"}
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                        <div className="flex-1 text-[10px] space-y-2">
+                            <div className="font-bold text-slate-300 border-b border-slate-700 pb-1">Definition</div>
+                            <div>R(ω, ω') ⇔ |ω ∩ ω'| ≥ 2</div>
+                            <div className="text-slate-500">Demonstrates non-transitivity in reconvergent DAGs (Diamond structures).</div>
+                        </div>
+                    </div>
+                    
+                    {trio ? (
+                        <div className="bg-amber-900/20 border border-amber-700/50 p-2 rounded text-[10px]">
+                            <strong className="text-amber-400 block mb-1">Non-Transitivity Detected:</strong>
+                            <div className="flex items-center gap-2 text-slate-300">
+                                <span>R(h{trio[0]}, h{trio[1]}) <span className="text-emerald-500">TRUE</span></span>
+                                <span>&</span>
+                                <span>R(h{trio[1]}, h{trio[2]}) <span className="text-emerald-500">TRUE</span></span>
+                                <span>BUT</span>
+                                <span>R(h{trio[0]}, h{trio[2]}) <span className="text-red-500">FALSE</span></span>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="text-[10px] text-slate-500">Transitivity holds in this local region (or structure is tree-like).</div>
+                    )}
+                </div>
+            );
+        };
+
+        const LatticeEngine = ({ activeNode, nodes, propositions }) => {
+            const [orthoCheck, setOrthoCheck] = useState(null);
+
+            const orderMatrix = useMemo(() => {
+                const m = {};
+                propositions.forEach(p => {
+                    m[p.id] = {};
+                    propositions.forEach(q => {
+                        m[p.id][q.id] = computeGlobalOrderExhaustive(p, q, nodes);
+                    });
+                });
+                return m;
+            }, [propositions, nodes]);
+
+            const runOrthoVerification = () => {
+                let verifiedCount = 0;
+                let failure = null;
+                let cases = 0;
+
+                const getUnion = (pSet, qSet) => new Set([...pSet, ...qSet]);
+                const getInter = (pSet, qSet) => new Set([...pSet].filter(x => qSet.has(x)));
+                const setEq = (s1, s2) => s1.size === s2.size && [...s1].every(x => s2.has(x));
+
+                for(let p of propositions) {
+                    for(let q of propositions) {
+                        if (orderMatrix[p.id][q.id].holds && p.id !== q.id) {
+                            cases++;
+                            const pPerp = computeDerivedOrthocomplement(p, propositions, nodes);
+                            const qNodes = new Set(getPropNodeSet(q, nodes).map(n=>n.id));
+                            const inter = getInter(qNodes, pPerp.nodeIds);
+                            const pNodes = new Set(getPropNodeSet(p, nodes).map(n=>n.id));
+                            const rhs = getUnion(pNodes, inter);
+                            
+                            if (setEq(qNodes, rhs)) {
+                                verifiedCount++;
+                            } else {
+                                failure = { p, q };
+                            }
+                        }
+                    }
+                }
+                setOrthoCheck({ verifiedCount, cases, failure });
+            };
+
+            useEffect(() => { runOrthoVerification(); }, [orderMatrix]);
+
+            return (
+                <div className="space-y-4">
+                    <div>
+                        <div className="text-slate-500 mb-2 flex justify-between items-center">
+                            <span>Exhaustive Order (p ≫ q)</span>
+                            <span className="text-[10px] bg-slate-800 px-1 rounded text-blue-300">Epistemic Status: {orderMatrix[propositions[0].id][propositions[0].id].total} Nodes Verified</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="w-full border-collapse text-[10px]">
+                                <thead>
+                                    <tr>
+                                        <th className="p-1"></th>
+                                        {propositions.map(p => <th key={p.id} className="p-1 text-slate-500 rotate-45 h-8">{p.label.substring(0,4)}</th>)}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {propositions.map(p => (
+                                        <tr key={p.id} className="border-t border-slate-800">
+                                            <td className="p-1 text-slate-400 font-bold">{p.label.substring(0,4)}</td>
+                                            {propositions.map(q => {
+                                                const res = orderMatrix[p.id][q.id];
+                                                return (
+                                                    <td key={q.id} className="p-1 text-center" title={`${p.label} >> ${q.label}: ${res.holds ? 'Verified' : 'Falsified'}`}>
+                                                        {res.holds ? 
+                                                            <IconBase name="Check" size={10} className="text-green-500 mx-auto"/> : 
+                                                            <span className="text-slate-800">·</span>
+                                                        }
+                                                    </td>
+                                                );
+                                            })}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-950 p-3 rounded border border-slate-800">
+                        <div className="flex justify-between items-center mb-2">
+                            <span className="text-xs font-bold text-slate-300">Orthomodularity Check</span>
+                            <span className="text-[10px] text-slate-500 font-mono">∀p≤q : q=p∨(q∧p⊥)</span>
+                        </div>
+                        
+                        {orthoCheck && (
+                            <div className="text-[10px] space-y-1">
+                                <div className="flex justify-between">
+                                    <span className="text-slate-400">Cases Found (p ≤ q):</span>
+                                    <span className="text-slate-200">{orthoCheck.cases}</span>
+                                </div>
+                                <div className="flex justify-between">
+                                    <span className="text-slate-400">Verified Identity:</span>
+                                    <span className="text-emerald-400 font-bold">{orthoCheck.verifiedCount} / {orthoCheck.cases}</span>
+                                </div>
+                                {orthoCheck.failure ? (
+                                    <div className="mt-2 text-red-400 border-t border-slate-800 pt-1">
+                                        Falsified at p={orthoCheck.failure.p.label}, q={orthoCheck.failure.q.label}
+                                    </div>
+                                ) : (
+                                    <div className="mt-2 text-emerald-500 border-t border-slate-800 pt-1 flex items-center gap-1">
+                                        <IconBase name="Check" size={12}/> Universal Success
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                        {(!orthoCheck || orthoCheck.cases === 0) && <div className="text-[10px] text-slate-600 mt-1">No sub-proposition pairs found to verify.</div>}
+                    </div>
+                </div>
+            );
+        };
+
+        const WorldStateInspector = ({ activeNode, nodes }) => {
+            const isContingent = activeNode.parents.length > 1;
+            const histories = getHistoriesForNode(activeNode, nodes);
+
+            return (
+                <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-3">
+                        <div className="flex-1 bg-slate-950 p-2 rounded border border-slate-800">
+                            <div className="text-[10px] text-slate-500 uppercase mb-1">Current Node</div>
+                            <div className="flex justify-between items-baseline">
+                                <span className="text-xl font-bold text-blue-400">{activeNode.value}</span>
+                                <span className="text-xs text-slate-600 font-mono">T={activeNode.time}</span>
+                            </div>
+                        </div>
+                        
+                        <div className={`flex-1 p-2 rounded border ${isContingent ? "bg-purple-900/20 border-purple-500/50" : "bg-slate-950 border-slate-800"}`}>
+                            <div className="text-[10px] text-slate-500 uppercase mb-1">Past Structure</div>
+                            <div className="flex items-center gap-2">
+                                {isContingent ? <IconBase name="GitMerge" size={16} className="text-purple-400"/> : <IconBase name="GitBranch" size={16} className="text-slate-600"/>}
+                                <span className={`text-xs font-bold ${isContingent ? "text-purple-300" : "text-slate-500"}`}>
+                                    {isContingent ? "Past Contingency" : "Linear Past"}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    {/* Explicit QTF World Definition */}
+                    <div className="text-[10px] font-mono text-slate-500 bg-slate-950 p-1.5 rounded border border-slate-800 flex items-center flex-wrap">
+                        <span className="mr-2 text-slate-400 font-bold">World ω =</span>
+                        <span className="text-slate-300">&#123; </span>
+                        {histories.slice(0,4).map((h,i) => (
+                            <span key={i} className="mx-1">
+                                <span className="text-slate-600">α{i}:</span>
+                                <span className="text-blue-400 ml-0.5">h{h.id.split('-').pop()}</span>
+                                {i < histories.length-1 && <span className="text-slate-600">,</span>}
+                            </span>
+                        ))}
+                        {histories.length > 4 && <span className="text-slate-600">...</span>}
+                        <span className="text-slate-300"> &#125;</span>
+                    </div>
+                </div>
+            );
+        };
+
+        const ModalProbEngine = ({ activeNode, nodes, propositions }) => {
+            const [playgroundState, setPlaygroundState] = useState({
+                p1: propositions[0].id,
+                op1: 'box', // box, dia, none
+                conn: 'imp', // and, or, imp, none
+                p2: propositions[1].id,
+                op2: 'box'
+            });
+
+            const getFormulaStatus = (type) => {
+                const pLeft = propositions.find(p => p.id === 'left');
+                const pRight = propositions.find(p => p.id === 'right');
+                
+                const mLeft = getModalValues(pLeft, activeNode, nodes);
+                const mRight = getModalValues(pRight, activeNode, nodes);
+                
+                if (type === 'distributivity') {
+                    // Check: Box(L v R) -> (BoxL v BoxR)
+                    // If this fails (True -> False), logic is Non-Classical
+                    const boxLvR = activeNode.children.length === 0 ? (pLeft.evaluate(activeNode)||pRight.evaluate(activeNode)) : activeNode.children.every(cid => {
+                        const c = nodes.get(cid);
+                        return pLeft.evaluate(c) || pRight.evaluate(c);
+                    });
+                    const boxL_v_boxR = mLeft.box || mRight.box;
+                    return { label: "Theorem 1 (Non-Distributivity): □(L ∨ R) → (□L ∨ □R)", val: !boxLvR || boxL_v_boxR }; 
+                }
+                if (type === 'superposition') {
+                    // Contingency: Dia L & Dia R
+                    return { label: "Theorem 2 (Superposition): ◇L ∧ ◇R", val: mLeft.dia && mRight.dia };
+                }
+                return { label: "?", val: false };
+            };
+
+            const f1 = getFormulaStatus('distributivity');
+            const f2 = getFormulaStatus('superposition');
+
+            // Playground Evaluation Logic
+            const evalModality = (op, pId) => {
+                const p = propositions.find(x => x.id === pId);
+                if (!p) return false;
+                const { box, dia } = getModalValues(p, activeNode, nodes);
+                if (op === 'box') return box;
+                if (op === 'dia') return dia;
+                if (op === 'notbox') return !box;
+                if (op === 'notdia') return !dia;
+                return getModalValues(p, activeNode, nodes).box; // default to raw? No, just eval p locally if no mod?
+                // For simplicity, let's say 'none' means 'is true now'.
+                if (op === 'none') return p.evaluate(activeNode);
+                return false;
+            };
+
+            const runPlayground = () => {
+                const v1 = evalModality(playgroundState.op1, playgroundState.p1);
+                if (playgroundState.conn === 'none') return v1;
+                
+                const v2 = evalModality(playgroundState.op2, playgroundState.p2);
+                if (playgroundState.conn === 'and') return v1 && v2;
+                if (playgroundState.conn === 'or') return v1 || v2;
+                if (playgroundState.conn === 'imp') return !v1 || v2;
+                return false;
+            };
+
+            const playgroundResult = runPlayground();
+
+            return (
+                <div className="space-y-4">
+                    {/* Probability Measure Pw(p) */}
+                    <div>
+                        <div className="text-[10px] uppercase font-bold text-slate-500 mb-2 border-b border-slate-800 pb-1">Probability Measure Pw(p)</div>
+                        <table className="w-full text-[10px] text-left">
+                            <thead>
+                                <tr className="text-slate-600">
+                                    <th className="py-1">Prop</th>
+                                    <th>Modal Status</th>
+                                    <th className="text-right">Pw(p)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {propositions.map(p => {
+                                    const { box, dia } = getModalValues(p, activeNode, nodes);
+                                    let val = "0.0";
+                                    let mode = "⊥ (Imp)";
+                                    let col = "text-slate-600";
+                                    
+                                    if (box) { 
+                                        val = "1.0"; 
+                                        mode = "□ (Nec)"; 
+                                        col = "text-emerald-400";
+                                    } else if (dia) { 
+                                        val = "0.5"; 
+                                        mode = "◇ (Pos)"; 
+                                        col = "text-yellow-400";
+                                    }
+                                    
+                                    return (
+                                        <tr key={p.id} className="border-b border-slate-800/50">
+                                            <td className="text-blue-300 py-1">{p.label}</td>
+                                            <td className="text-slate-500 font-mono">{mode}</td>
+                                            <td className={`text-right font-mono font-bold ${col}`}>{val}</td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* Modal Playground */}
+                    <div>
+                         <div className="text-[10px] uppercase font-bold text-slate-500 mb-2 border-b border-slate-800 pb-1 flex justify-between">
+                            <span>Modal Playground</span>
+                            <span className="text-slate-600 font-normal normal-case">Builder</span>
+                         </div>
+                         <div className="bg-slate-950 p-2 rounded border border-slate-800 flex flex-col gap-2">
+                             <div className="flex gap-1 flex-wrap">
+                                 {/* Term 1 */}
+                                 <select className="bg-slate-800 text-[10px] rounded border border-slate-700 text-slate-300" 
+                                    value={playgroundState.op1} onChange={e=>setPlaygroundState({...playgroundState, op1: e.target.value})}>
+                                     <option value="none">p</option>
+                                     <option value="box">□ p</option>
+                                     <option value="dia">◇ p</option>
+                                     <option value="notbox">¬□ p</option>
+                                 </select>
+                                 <select className="bg-slate-800 text-[10px] rounded border border-slate-700 text-slate-300"
+                                     value={playgroundState.p1} onChange={e=>setPlaygroundState({...playgroundState, p1: e.target.value})}>
+                                     {propositions.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
+                                 </select>
+
+                                 {/* Connective */}
+                                 <select className="bg-slate-900 text-[10px] rounded border border-slate-700 text-blue-400 font-bold"
+                                     value={playgroundState.conn} onChange={e=>setPlaygroundState({...playgroundState, conn: e.target.value})}>
+                                     <option value="none">END</option>
+                                     <option value="and">∧ (AND)</option>
+                                     <option value="or">∨ (OR)</option>
+                                     <option value="imp">→ (IMP)</option>
+                                 </select>
+
+                                 {/* Term 2 (Conditional) */}
+                                 {playgroundState.conn !== 'none' && (
+                                     <>
+                                        <select className="bg-slate-800 text-[10px] rounded border border-slate-700 text-slate-300"
+                                            value={playgroundState.op2} onChange={e=>setPlaygroundState({...playgroundState, op2: e.target.value})}>
+                                            <option value="none">q</option>
+                                            <option value="box">□ q</option>
+                                            <option value="dia">◇ q</option>
+                                            <option value="notbox">¬□ q</option>
+                                        </select>
+                                        <select className="bg-slate-800 text-[10px] rounded border border-slate-700 text-slate-300"
+                                            value={playgroundState.p2} onChange={e=>setPlaygroundState({...playgroundState, p2: e.target.value})}>
+                                            {propositions.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}
+                                        </select>
+                                     </>
+                                 )}
+                             </div>
+                             
+                             <div className="flex justify-between items-center border-t border-slate-800 pt-1 mt-1">
+                                 <span className="text-[10px] text-slate-500">Evaluation:</span>
+                                 <span className={`text-xs font-bold font-mono ${playgroundResult ? "text-emerald-400" : "text-red-400"}`}>
+                                     {playgroundResult ? "TRUE" : "FALSE"}
+                                 </span>
+                             </div>
+                         </div>
+                    </div>
+
+                    {/* Modal Inference Checks (Theorems) */}
+                    <div>
+                        <div className="text-[10px] uppercase font-bold text-slate-500 mb-2 border-b border-slate-800 pb-1">Theorems & Axioms</div>
+                        <div className="space-y-1">
+                            <div className="flex justify-between items-center text-[10px] bg-slate-950 p-1.5 rounded border border-slate-800">
+                                <span className="font-mono text-slate-300 w-3/4">{f1.label}</span>
+                                <span className={f1.val ? "text-emerald-500 font-bold" : "text-amber-500 font-bold"}>{f1.val ? "CLASSICAL" : "QUANTUM"}</span>
+                            </div>
+                             <div className="flex justify-between items-center text-[10px] bg-slate-950 p-1.5 rounded border border-slate-800">
+                                <span className="font-mono text-slate-300 w-3/4">{f2.label}</span>
+                                <span className={f2.val ? "text-emerald-500 font-bold" : "text-slate-600"}>{f2.val ? "TRUE" : "FALSE"}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const CSPLegend = () => (
+            <div className="grid grid-cols-2 gap-2 text-[10px] font-mono text-slate-400 mt-2 border-t border-slate-800 pt-2">
+                <div className="flex items-center gap-1">
+                    <IconBase name="Split" size={12} className="text-blue-400"/> 
+                    <span>Branching = <span className="text-blue-300">ALT</span> (Choice)</span>
+                </div>
+                <div className="flex items-center gap-1">
+                    <IconBase name="Combine" size={12} className="text-purple-400"/>
+                    <span>Superpos = <span className="text-purple-300">PAR</span> (Parallel)</span>
+                </div>
+                <div className="flex items-center gap-1">
+                    <IconBase name="GitMerge" size={12} className="text-emerald-400"/>
+                    <span>Merge = <span className="text-emerald-300">JOIN</span> (Sync)</span>
+                </div>
+                <div className="flex items-center gap-1">
+                    <IconBase name="Activity" size={12} className="text-amber-400"/>
+                    <span>Trace = <span className="text-amber-300">PROC</span> (Process)</span>
+                </div>
+            </div>
+        );
+
+        // --- 5. MAIN APP ---
+
+        const StarlightEngine = () => {
+            const [universe, setUniverse] = useState(null);
+            const [activeNode, setActiveNode] = useState(null);
+            
+            const propositions = useMemo(() => [
+                { id: 'left', label: 'Left', evaluate: n => n.id.includes('left') || n.parents.some(p=>p.includes('left')) || (n.time===1 && n.value > 0) },
+                { id: 'right', label: 'Right', evaluate: n => n.id.includes('right') || n.parents.some(p=>p.includes('right')) || (n.time===1 && n.value < 0) },
+                { id: 'pos', label: 'Positive', evaluate: n => n.value > 0 },
+                { id: 'neg', label: 'Negative', evaluate: n => n.value < 0 },
+                { id: 'zero', label: 'Zero', evaluate: n => n.value === 0 },
+                { id: 'screen', label: 'Screen', evaluate: n => n.time >= 2 },
+            ], []);
+
+            useEffect(() => { regenCanonical(); }, []);
+
+            const regenCanonical = () => {
+                const u = generateTwoSlitUniverse();
+                setUniverse(u);
+                setActiveNode(u.nodes.get('root'));
+            };
+
+            const regenRandom = () => {
+                const u = generateRandomUniverse(6, { branchingFactor: 2, convergenceFactor: 0.4 });
+                setUniverse(u);
+                setActiveNode(u.nodes.get('root'));
+            };
+
+            const ProcessGraph = ({ nodes, activeNodeId, onNodeClick }) => {
+                const nodeList = Array.from(nodes.values());
+                return (
+                    <div className="bg-slate-900 rounded-lg p-4 border border-slate-700 overflow-x-auto relative min-h-[300px] grid-lines">
+                        <svg width={Math.max(600, nodeList.length * 50)} height={300} className="mx-auto">
+                            <defs>
+                                <marker id="arrow" markerWidth="6" markerHeight="6" refX="10" refY="3" orient="auto">
+                                    <path d="M0,0 L0,6 L9,3 z" fill="#475569" />
+                                </marker>
+                            </defs>
+                            {/* Edges */}
+                            {nodeList.map(node => (
+                                <React.Fragment key={node.id}>
+                                    {Array.from(new Set(node.children)).map(cid => {
+                                        const child = nodes.get(cid);
+                                        if (!child) return null;
+                                        const x1 = node.time * 120 + 50;
+                                        const y1 = 150 - (node.value * 30);
+                                        const x2 = child.time * 120 + 50;
+                                        const y2 = 150 - (child.value * 30);
+                                        return <line key={`${node.id}-${cid}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#475569" strokeWidth="1" markerEnd="url(#arrow)" opacity="0.6"/>;
+                                    })}
+                                </React.Fragment>
+                            ))}
+                            {/* Nodes */}
+                            {nodeList.map(node => {
+                                const x = node.time * 120 + 50;
+                                const y = 150 - (node.value * 30);
+                                const isActive = node.id === activeNodeId;
+                                const isContingent = node.parents.length > 1;
+                                return (
+                                    <g key={node.id} onClick={() => onNodeClick(node)} className="cursor-pointer group">
+                                        <circle cx={x} cy={y} r={isActive ? 8 : 5} 
+                                            fill={isActive ? "#10b981" : isContingent ? "#a855f7" : "#64748b"} 
+                                            className="transition-all group-hover:r-7 group-hover:fill-blue-400 stroke-slate-900 stroke-2"/>
+                                        <text x={x} y={y - 12} textAnchor="middle" className="text-[10px] fill-slate-400 opacity-70 font-mono">{node.value}</text>
+                                    </g>
+                                );
+                            })}
+                        </svg>
+                        <div className="absolute bottom-2 left-2">
+                             <CSPLegend />
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen p-4 md:p-6 max-w-7xl mx-auto flex flex-col gap-6 font-sans">
+                    
+                    {/* Header */}
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-end border-b border-slate-800 pb-4">
+                        <div>
+                            <h1 className="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-400 flex items-center gap-2">
+                                <IconBase name="Activity" /> Starlight Epistemic Engine <span className="text-slate-600 text-sm font-mono border border-slate-800 px-1 rounded">v5.2</span>
+                            </h1>
+                            <p className="text-slate-500 text-xs mt-2 font-mono max-w-2xl">
+                                Complete QTF Logic: CSP Mapping, Derived Orthomodularity, Non-Transitivity, and Modal Probability.
+                            </p>
+                        </div>
+                        <div className="flex gap-2 mt-4 md:mt-0">
+                            <button onClick={regenCanonical} className="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 px-3 py-2 rounded text-xs font-mono flex items-center gap-2 transition-all">
+                                <IconBase name="Beaker" size={14} /> CANONICAL
+                            </button>
+                            <button onClick={regenRandom} className="bg-blue-900/40 hover:bg-blue-800 border border-blue-500/30 text-blue-200 px-3 py-2 rounded text-xs font-mono flex items-center gap-2 transition-all">
+                                <IconBase name="RotateCcw" size={14} /> RANDOM DAG
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Main Grid */}
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        
+                        {/* LEFT: Visualizer & State */}
+                        <div className="lg:col-span-8 flex flex-col gap-4">
+                            <div className="bg-slate-900/50 border border-slate-800 rounded-lg overflow-hidden">
+                                <div className="bg-slate-950 p-2 border-b border-slate-800 flex justify-between items-center">
+                                    <span className="text-xs font-mono text-slate-400 uppercase flex items-center gap-2"><IconBase name="Network" size={12}/> Event Topology (CSP/OCCAM)</span>
+                                </div>
+                                {universe && <ProcessGraph nodes={universe.nodes} activeNodeId={activeNode?.id} onNodeClick={setActiveNode} />}
+                            </div>
+
+                            {universe && activeNode && <WorldStateInspector activeNode={activeNode} nodes={universe.nodes} />}
+
+                            {/* World-Level Accessibility */}
+                            {universe && activeNode && (
+                                <Panel title="World Accessibility Relation R(ω, ω')" iconName="GitBranch">
+                                    <AccessibilityMatrix activeNode={activeNode} nodes={universe.nodes} />
+                                </Panel>
+                            )}
+                        </div>
+
+                        {/* RIGHT: Logic Engine */}
+                        <div className="lg:col-span-4 flex flex-col gap-4">
+                            
+                             {/* Modal Probability */}
+                             {universe && activeNode && (
+                                <Panel title="Modal Probability & Inference" iconName="Sigma">
+                                    <ModalProbEngine activeNode={activeNode} nodes={universe.nodes} propositions={propositions} />
+                                </Panel>
+                            )}
+
+                            {/* Lattice & Orthomodularity */}
+                            {universe && activeNode && (
+                                <Panel title="Quantum Logic Lattice" iconName="Scale">
+                                    <LatticeEngine activeNode={activeNode} nodes={universe.nodes} propositions={propositions} />
+                                </Panel>
+                            )}
+
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<StarlightEngine />);
+    </script>
+</body>
+</html>
